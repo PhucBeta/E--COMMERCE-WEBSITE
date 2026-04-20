@@ -1,36 +1,37 @@
 // frontend/src/pages/Auth/RegisterAddress.jsx
 import { useNavigate } from "react-router-dom";
-import AddressForm from "../components/Home/AddressForm"; // Lưu ý check đường dẫn này
-import { AuthController } from "../controllers/AuthController"; 
+import AddressForm from "../components/Home/AddressForm";
 import { UserController } from "../controllers/userController"; 
 import { useState, useEffect, useCallback } from "react"; 
 import { useAuth } from "../context/AuthContext";
-import {  toast } from 'react-toastify';
+import { toast } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
-import AuthSide from "../components/common/AuthSide"; // Import Component mới
+import AuthSide from "../components/common/AuthSide";
 
 const RegisterAddress = () => {
     const navigate = useNavigate();
     const { user, checkAuthStatus } = useAuth(); 
     
-    // State cho form (Họ tên, SĐT)
+    // Thông tin liên hệ
     const [fullName, setFullName] = useState(user?.name || "");
     const [phoneNumber, setPhoneNumber] = useState(user?.phoneNumber || "");
 
-    // State cho AddressForm
+    // Địa chỉ chi tiết và mặc định
     const [addressDetail, setAddressDetail] = useState("");
     const [isDefault, setIsDefault] = useState(true);
     const [isLoading, setIsLoading] = useState(false);
 
-    // State cho data Tỉnh/Quận/Phường
+    // Data dropdown
     const [provinces, setProvinces] = useState([]);
     const [districts, setDistricts] = useState([]);
     const [wards, setWards] = useState([]);
 
-    const [selectedProvince, setSelectedProvince] = useState("");
-    const [selectedDistrict, setSelectedDistrict] = useState("");
-    const [selectedWard, setSelectedWard] = useState("");
+    // State chọn dropdown dạng object { code, name }
+    const [selectedProvince, setSelectedProvince] = useState(null);
+    const [selectedDistrict, setSelectedDistrict] = useState(null);
+    const [selectedWard, setSelectedWard] = useState(null);
 
+    // Load tỉnh/thành
     useEffect(() => {
         const fetchProvinces = async () => {
             try {
@@ -43,17 +44,17 @@ const RegisterAddress = () => {
         fetchProvinces();
     }, []);
 
-    const handleProvinceChange = useCallback(async (e) => {
-        const provinceId = e.target.value;
-        setSelectedProvince(provinceId);
-        setSelectedDistrict("");
-        setSelectedWard("");
+    // Chọn tỉnh
+    const handleProvinceChange = useCallback(async (code, name) => {
+        setSelectedProvince({ code, name });
+        setSelectedDistrict(null);
+        setSelectedWard(null);
         setDistricts([]);
         setWards([]);
 
-        if (provinceId) {
+        if (code) {
             try {
-                const data = await UserController.getDistricts(provinceId);
+                const data = await UserController.getDistricts(code);
                 setDistricts(Array.isArray(data) ? data : []);
             } catch (error) {
                 console.error("Lỗi tải quận huyện:", error);
@@ -61,15 +62,15 @@ const RegisterAddress = () => {
         }
     }, []);
 
-    const handleDistrictChange = useCallback(async (e) => {
-        const districtId = e.target.value;
-        setSelectedDistrict(districtId);
-        setSelectedWard("");
+    // Chọn quận
+    const handleDistrictChange = useCallback(async (code, name) => {
+        setSelectedDistrict({ code, name });
+        setSelectedWard(null);
         setWards([]);
 
-        if (districtId) {
+        if (code) {
             try {
-                const data = await UserController.getWards(districtId);
+                const data = await UserController.getWards(code);
                 setWards(Array.isArray(data) ? data : []);
             } catch (error) {
                 console.error("Lỗi tải phường xã:", error);
@@ -77,10 +78,12 @@ const RegisterAddress = () => {
         }
     }, []);
 
-    const handleWardChange = useCallback((e) => {
-        setSelectedWard(e.target.value);
+    // Chọn xã
+    const handleWardChange = useCallback((code, name) => {
+        setSelectedWard({ code, name });
     }, []);
 
+    // Submit
     const handleSubmit = async (e) => {
         e.preventDefault();
         setIsLoading(true);
@@ -92,20 +95,18 @@ const RegisterAddress = () => {
         }
 
         try {
-            const provinceName = provinces.find(p => p.id === selectedProvince)?.full_name || "";
-            const districtName = districts.find(d => d.id === selectedDistrict)?.full_name || "";
-            const wardName = wards.find(w => w.id === selectedWard)?.full_name || "";
-
-            const fullAddress = `${addressDetail}, ${wardName}, ${districtName}, ${provinceName}`;
+            const provinceName = selectedProvince?.name || "";
+            const districtName = selectedDistrict?.name || "";
+            const wardName = selectedWard?.name || "";
 
             const addressData = {
                 userId: user._id,
-                name: fullName,
-                phone: phoneNumber,
-                province: provinceName,
+                fullName: fullName,       // giữ đúng tên field backend yêu cầu
+                phoneNumber: phoneNumber, 
+                city: provinceName,       
                 district: districtName,
                 ward: wardName,
-                specificAddress: addressDetail,
+                address: addressDetail,   
                 isDefault: isDefault
             };
 
@@ -113,11 +114,14 @@ const RegisterAddress = () => {
             await UserController.addAddress(addressData);
             
             toast.success("Lưu địa chỉ thành công!");
-            await checkAuthStatus(); 
 
-            setTimeout(() => {
-                navigate("/");
-            }, 1500);
+            // Gọi checkAuthStatus nhưng không chặn navigate, phòng khi nó không phải là hàm
+            if (typeof checkAuthStatus === "function") {
+                checkAuthStatus().catch(err => console.error("Lỗi cập nhật user:", err));
+            }
+
+            // Chuyển hướng ngay lập tức
+            navigate("/");
 
         } catch (error) {
             console.error("Lỗi submit:", error);
@@ -127,21 +131,17 @@ const RegisterAddress = () => {
         }
     };
 
+
+
     const handleSkip = () => {
         navigate("/");
     };
 
     return (
         <div className="flex flex-col md:flex-row h-screen overflow-hidden">
-             
-            {/* SỬ DỤNG COMPONENT MỚI */}
-            {/* Bạn có thể dùng chung hình register hoặc một hình khác như address-illustration */}
             <AuthSide imgSrc="/img/register-illustration.svg" />
 
-            {/* Right Side - Form */}
             <div className="flex flex-col justify-start items-center w-full md:w-1/2 px-8 py-10 overflow-y-auto bg-white">
-                
-                {/* Logo Mobile */}
                 <div className="md:hidden absolute top-6 left-6 flex items-center space-x-2">
                     <img src="/img/logo.svg" alt="Logo" className="h-24 w-auto" />
                 </div>
@@ -182,26 +182,21 @@ const RegisterAddress = () => {
                             </div>
                         </div>
 
-                        {/* Form Địa chỉ - Component con */}
+                        {/* Form địa chỉ */}
                         <AddressForm
                             provinces={provinces}
                             districts={districts}
                             wards={wards}
-                            
                             selectedProvince={selectedProvince}
                             selectedDistrict={selectedDistrict}
                             selectedWard={selectedWard}
-                            
                             onProvinceChange={handleProvinceChange}
                             onDistrictChange={handleDistrictChange}
                             onWardChange={handleWardChange}
-
                             addressDetail={addressDetail}
                             onAddressDetailChange={setAddressDetail}
-
                             isDefault={isDefault}
                             onIsDefaultChange={setIsDefault}
-
                             isLoading={isLoading}
                         />
 

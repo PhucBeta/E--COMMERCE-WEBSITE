@@ -35,8 +35,8 @@ connectDB();
 
 // --- TẠO HTTPS SERVER ---
 const httpsOptions = {
-    key: fs.readFileSync(path.join(__dirname, 'key.pem')),
-    cert: fs.readFileSync(path.join(__dirname, 'cert.pem'))
+    key: fs.readFileSync(path.join(__dirname, 'localhost-key.pem')),
+    cert: fs.readFileSync(path.join(__dirname, 'localhost.pem'))
 };
 const server = https.createServer(httpsOptions, app);
 
